@@ -1,7 +1,12 @@
+
 """
 Alertmanager 웹훅 수신 서버 (:18081).
-alert를 anomaly_events에 적재하고, firing 건만 RCA 분류 후 후속 처리 큐로 넘긴다. resolved는 기록만.
+
+alert를 anomaly_events에 적재하고,
+firing 건만 RCA 분류 후 후속 처리 큐로 넘긴다.
+resolved는 기록만 수행한다.
 """
+
 import json
 import logging
 import signal
@@ -22,17 +27,20 @@ logger = logging.getLogger(__name__)
 
 
 class WebhookHandler(BaseHTTPRequestHandler):
+    """Alertmanager 웹훅 HTTP 요청 처리."""
 
     def do_GET(self):
         if self.path == "/healthz":
             self._reply(200, "ok")
-        elif self.path == "/readyz":
-            if clickhouse_ping():
-                self._reply(200, "ready")
-            else:
-                self._reply(503, "clickhouse unavailable")
-        else:
-            self._reply(404, "not found")
+            return
+
+        if self.path == "/readyz":
+            status = 200 if clickhouse_ping() else 503
+            message = "ready" if status == 200 else "clickhouse unavailable"
+            self._reply(status, message)
+            return
+
+        self._reply(404, "not found")
 
     def do_POST(self):
         if self.path != "/alerts":
@@ -40,46 +48,81 @@ class WebhookHandler(BaseHTTPRequestHandler):
             return
 
         length = int(self.headers.get("Content-Length", "0"))
-        if length <= 0 or length > config.MAX_BODY_BYTES:
+        if not 0 < length <= config.MAX_BODY_BYTES:
             self._reply(400, "invalid content length")
             return
 
+        records, payload = self._parse_request(length)
+        if records is None:
+            return
+
+        rows = [record.to_ch_dict() for record in records]
+        if not self._save_records(rows, payload):
+            return
+
+        dispatched = self._dispatch_firing_alerts(records)
+
+        logger.info(
+            "webhook_insert_ok rows=%d dispatched=%d",
+            len(rows),
+            dispatched,
+        )
+        self._reply(202, "accepted")
+
+    def _parse_request(self, length):
+        """요청 본문 파싱 및 Alertmanager 데이터 검증."""
         body = self.rfile.read(length)
+
         try:
             payload = json.loads(body)
             records = parse_alertmanager_payload(payload)
+            return records, payload
+
         except (json.JSONDecodeError, ValueError, TypeError) as exc:
             logger.warning("webhook_validation_failed err=%s", exc)
             self._reply(400, str(exc))
-            return
+            return None, None
 
-        rows = [r.to_ch_dict() for r in records]
+    def _save_records(self, rows, payload):
+        """ClickHouse 적재 및 실패 데이터 저장."""
         try:
-            bulk_insert_with_retry(config.CLICKHOUSE_ANOMALY_TABLE, rows)
+            bulk_insert_with_retry(
+                config.CLICKHOUSE_ANOMALY_TABLE,
+                rows,
+            )
+            return True
+
         except Exception as exc:
             save_failed_alerts(rows, payload, str(exc))
             self._reply(503, "clickhouse insert failed")
-            return
+            return False
 
+    @staticmethod
+    def _dispatch_firing_alerts(records):
+        """firing 알림만 RCA 분석 후 후속 처리 큐로 전달."""
         dispatched = 0
+
         for record in records:
             if record.status != "firing":
                 continue
+
             try:
                 ctx = analyze_alert_event(record)
                 submit_anomaly(ctx)
                 dispatched += 1
+
             except Exception as exc:
                 logger.error(
                     "webhook_rca_dispatch_error alert=%s err=%s",
-                    record.alertname, exc,
+                    record.alertname,
+                    exc,
                 )
 
-        logger.info("webhook_insert_ok rows=%d dispatched=%d", len(rows), dispatched)
-        self._reply(202, "accepted")
+        return dispatched
 
     def _reply(self, status: int, message: str):
-        data = (message + "\n").encode("utf-8")
+        data = f"{message}\n".encode("utf-8")
+
         self.send_response(status)
         self.send_header("Content-Type", "text/plain; charset=utf-8")
         self.send_header("Content-Length", str(len(data)))
@@ -91,11 +134,15 @@ class WebhookHandler(BaseHTTPRequestHandler):
 
 
 def _shutdown_handler(signum, frame):
-    logger.info("signal=%d received, stopping webhook server", signum)
+    logger.info(
+        "signal=%d received, stopping webhook server",
+        signum,
+    )
     sys.exit(0)
 
 
 def run_server():
+    """웹훅 수신 서버 초기화 및 실행."""
     signal.signal(signal.SIGTERM, _shutdown_handler)
     signal.signal(signal.SIGINT, _shutdown_handler)
 
@@ -105,11 +152,16 @@ def run_server():
         (config.WEBHOOK_RECEIVER_HOST, config.WEBHOOK_RECEIVER_PORT),
         WebhookHandler,
     )
+
     logger.info(
-        "webhook_receiver_started host=%s port=%d heal_enabled=%s allocation_forward=%s",
-        config.WEBHOOK_RECEIVER_HOST, config.WEBHOOK_RECEIVER_PORT,
-        config.HEAL_ENABLED, config.ALLOCATION_FORWARD_ENABLED,
+        "webhook_receiver_started host=%s port=%d "
+        "heal_enabled=%s allocation_forward=%s",
+        config.WEBHOOK_RECEIVER_HOST,
+        config.WEBHOOK_RECEIVER_PORT,
+        config.HEAL_ENABLED,
+        config.ALLOCATION_FORWARD_ENABLED,
     )
+
     try:
         server.serve_forever()
     except KeyboardInterrupt:
