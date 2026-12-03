@@ -96,7 +96,7 @@ journalctl -u aae-policy-engine -f
 
 대행은 대행 계정 토큰을 `/etc/default/aae-orchestrator-proxy`(묶음의 `RM/env/`)에 넣은 뒤 `sudo systemctl enable --now aae-orchestrator-proxy`로 켠다(대행 계정은 Pod 삭제 권한이 없다 — Pod 삭제는 정책 엔진이 직접 한다).
 
-런타임에 `data/`가 생긴다 — `gateway-state.jsonl`(정책 상태 전이 전체) · `failed-actions.jsonl` · `orchestrator-proxy.jsonl`(대행 요청·결과·완료 통지) · `notifications.jsonl`(알림 기록) · `operator-labels.jsonl` · `state-collector.json`(상태 수집기 이어받기) · `statefulset-recreate/`(재생성 전 spec 백업) · `target-controller.jsonl`(RGS 실험 때만). `data/`는 동기화 대상에서 빼야 한다(DEVELOPMENT.md 트러블슈팅).
+런타임에 `data/`가 생긴다 — `gateway-state.jsonl`(정책 상태 전이 전체) · `failed-actions.jsonl` · `orchestrator-proxy.jsonl`(대행 요청·결과·완료 통지) · `notifications.jsonl`(알림 기록) · `operator-labels.jsonl` · `state-collector.json`(상태 수집기 이어받기) · `statefulset-recreate/`(재생성 전 spec 백업) · `target-controller.jsonl`(RGS 실험 때만). `data/`는 동기화 대상에서 빼야 한다.
 
 테스트:
 
@@ -213,10 +213,10 @@ pending → auto_approved(LOW) | awaiting_approval(MEDIUM/HIGH)
 | 파일·폴더 | 설명 |
 |---|---|
 | `README.md` | 이 문서 — 역할 경계, 처리 흐름, 실행, 환경 변수, Gateway API, 정책 상태, 조치 종류 |
-| `DEVELOPMENT.md` | 개발 메모 — 설계 판단과 문제 해결 기록 |
 | `pyproject.toml` | 파이썬 패키지 정보(`aae-resource-management`, 시험 설정) |
 | `requirements.txt` | 실행 의존성 없음(표준 라이브러리만). 시험에 pytest를 쓸 수 있다 |
 | `.gitignore` | 저장소에 넣지 않을 파일(실행 상태 `data/` 등) |
+| `.env.example` | 환경 변수 예시(코드 기본값, 주소와 토큰은 비움) |
 | `src/` | 모듈 코드(폴더 README) |
 | `scripts/` | 실행 진입점(폴더 README) |
 | `deploy/` | 테이블 정의 원본(폴더 README) |

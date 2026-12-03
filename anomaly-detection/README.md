@@ -325,10 +325,10 @@ python3 -m unittest tests.test_rca tests.test_lifecycle tests.test_alert_map tes
 | 파일·폴더 | 설명 |
 |---|---|
 | `README.md` | 이 문서 — 모듈의 역할, 데이터 흐름, 탐지 규칙, 환경 변수, 실패 재처리, 시험 |
-| `DEVELOPMENT.md` | 개발 메모 — 설계 판단과 문제 해결 기록 |
 | `pyproject.toml` | 파이썬 패키지 정보(이름·버전, 시험 설정) |
 | `requirements.txt` | 실행 의존성 없음(표준 라이브러리만). 시험에 pytest를 쓸 수 있다 |
 | `.gitignore` | 저장소에 넣지 않을 파일(실행 상태 `data/` 등) |
+| `.env.example` | 환경 변수 예시(코드 기본값, 주소와 토큰은 비움) |
 | `src/` | 모듈 코드 — 수신·판정·후속 처리·RM 연계(폴더 README) |
 | `scripts/` | 실행 진입점(폴더 README) |
 | `rules/` | 이상징후 탐지 카탈로그(폴더 README) |
