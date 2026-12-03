@@ -4,7 +4,7 @@ version = "0.1.0"
 description = "AAE 이상 탐지 모듈. GPU 텔레메트리 수집(PIPE), 규칙 기반 이상 탐지/RCA, 탐지 결과 후속 조치(HEAL)"
 readme = "README.md"
 requires-python = ">=3.10"
-license = { text = "Proprietary" }
+license = { text = "Apache-2.0" }
 authors = [{ name = "Geyser Soft AAE Team" }]
 
 dependencies = []
